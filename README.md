@@ -13,7 +13,7 @@ For build instructions, the mods system, `launch-cluster.sh`/`run-recipe.py` usa
 
 ## Fork-specific recipes and launch scripts
 
-These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: the Qwen3.8 recipes use the local `vllm-node`, the DeepSeek ones `eugr/spark-vllm-b12x:latest`, GLM `radixark/vllm-glm53-flash:sm121-v11-dflash2`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on both nodes. Backups of models and images live on fregata (`/mnt/HDD2/models`, `/mnt/HDD2/docker_images`); the GLM-5.3 and DeepSeek-V4-Flash-0731 caches were removed from raven/quaker and must be copied back before use.
+These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: Qwen4 uses the official `vllm/vllm-openai:qwen4`, the others `eugr/spark-vllm-b12x:latest`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on every node it runs on. Backups of models and images live on fregata (`/mnt/HDD2/models`, `/mnt/HDD2/docker_images`).
 
 | Model | Recipe(s) | Wrappers |
 |---|---|---|
@@ -21,33 +21,46 @@ These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). On
 | Qwen3.8-Flash-Next-FP4-Local + MTP-4 (tp2) | `custom_recipes/qwen3.8-flash-next-fp4-local-cluster.yaml` | `run-qwen3.8-flash-next-fp4-local-cluster.sh` |
 | GLM-5.3-Flash-FP4-Local + MTP-5 (tp2) | `custom_recipes/glm5.3-flash-fp4-local.yaml` | `run-glm5.3-flash-fp4-local.sh` |
 | DeepSeek-V4-Flash-Vision-Exp | `custom_recipes/deepseek-v4-flash-vision-exp.yaml` | `run-dsv4f-vision-exp.sh` |
+| Qwen4-35B-A3B-FP8 + MTP-3 (solo, not yet run) | `custom_recipes/qwen4-35b-a3b-fp8.yaml` | `run-qwen4-35b-a3b-fp8-solo.sh` |
 
 The FP4-Local checkpoints use a scale-factor format upstream vLLM cannot read yet, so they run on the community
 `eugr/spark-vllm-b12x:latest` image (2026-10-26 build or newer). The recipes use upstream's A16 MoE settings (`VLLM_B12X_MOE_FP4_FORCE_A16`, `B12X_W4A16_A4_PREFILL`): a
 precision setting, not a speed one (our runs: prefill/decode within noise, KV 4% larger on tp2 and 6% smaller solo, and about half on
-GLM). To compensate, GLM runs at util 0.85 with `max_model_len` 500,000 (KV 1.43M tokens; verified to 482K-token prompts on one boot, see the recipe header); the util 0.80 / 393,216 variant is kept as `glm5.3-flash-fp4-local-util80.yaml`. The previous recipes are kept as `*-baseline.yaml` in `custom_recipes/`.
+GLM). To compensate, GLM runs at util 0.85 with `max_model_len` 500,000 (KV 1.43M tokens; verified to 482K-token prompts on one boot, see the recipe header). The previous Flash-Next recipes are kept as `*-baseline.yaml` in `custom_recipes/`.
 For the tp2 Flash-Next wrapper, old clients that still ask for `nvidia/Qwen3.8-Flash-Next-NVFP4` need
-`./run-qwen3.8-flash-next-fp4-local-cluster.sh -- --served-model-name nvidia/Qwen3.8-Flash-Next-FP4-Local nvidia/Qwen3.8-Flash-Next-NVFP4`. Reserved wrappers (model cache not on the
-nodes, or superseded) live in `reserved_runs/`: Qwen3.8-27B-NVFP4 + DFlash2, DeepSeek-V4-Flash-0731,
-GLM-5.3-Flash-NVFP4 + DFlash2, Qwen3.8-Flash-Next-NVFP4. Run them from the repo root, e.g. `./reserved_runs/run-qwen3.8-flash-next.sh`.
+`./run-qwen3.8-flash-next-fp4-local-cluster.sh -- --served-model-name nvidia/Qwen3.8-Flash-Next-FP4-Local nvidia/Qwen3.8-Flash-Next-NVFP4`.
+
+`reserved_runs/` keeps wrappers for models whose cache is not on the nodes: `run-dsv4f-0731.sh` (DeepSeek-V4-Flash-0731) and `run-dsv4f.sh` (DeepSeek-V4-Flash). They `cd` into their own directory, so move one back to the repo root before running it. `run-minimax-m2.7.sh` is also there, but its recipe has been removed.
 
 ```bash
 ./run-qwen3.8-flash-next-fp4-local-solo.sh     # Qwen3.8-Flash-Next-FP4-Local + MTP-4, one node
 ./run-qwen3.8-flash-next-fp4-local-cluster.sh  # same, tp2 cluster (raven+quaker)
 ./run-glm5.3-flash-fp4-local.sh                # GLM-5.3-Flash-FP4-Local + MTP-5, tp2 cluster
 ./run-dsv4f-vision-exp.sh                      # DeepSeek-V4-Flash-Vision-Exp + DSpark
+./run-qwen4-35b-a3b-fp8-solo.sh                # Qwen4-35B-A3B-FP8 + MTP-3, one node (add --setup the first time)
 ```
 
 The wrappers only launch the server; they do not verify it. Check a fresh image or recipe with
-`./context-bench.py` and `llama-benchy` (see below). Other recipes in `custom_recipes/` (Qwen3.5/3.6,
-MiniMax, DeepSeek-V4-Flash) have no wrapper any more: run them with
-`./run-recipe.sh custom_recipes/<name>.yaml`. They were not re-tested on the 2026-10-01 `vllm-node`.
+`./context-bench.py` and `llama-benchy` (see below). Other recipes in `custom_recipes/` (`*-baseline`,
+Qwen3.8-Flash-Next-NVFP4, DeepSeek-V4-Flash and -0731) have no wrapper in the repo root: run them with
+`./run-recipe.sh custom_recipes/<name>.yaml`.
 
 Every wrapper forwards extra args straight to `run-recipe.sh`/`run-recipe.py` (`--api-key`, `--port`, overrides, etc.) — see the original repo's README for the full flag reference.
 
 ## CHANGELOG (fork-specific)
 
 For the full project history before this fork diverged, see the [original repository's CHANGELOG](https://github.com/eugr/spark-vllm-docker#changelog).
+
+### 2026-12-05
+
+#### Upstream merge, recipe cleanup, Qwen4-35B-A3B-FP8
+
+- Merged upstream main (only README conflicted, fork README kept). It brings upstream's
+  `recipes/qwen4-35b-nvfp4.yaml` with `mods/qwen4`; that mod does not apply to the 2026-10-12 `vllm-node`.
+- Added `custom_recipes/qwen4-35b-a3b-fp8.yaml` and `run-qwen4-35b-a3b-fp8-solo.sh` from the
+  [vLLM recipe page](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=dgx_spark_gb10). Not yet run.
+- Removed unused Qwen3.5, Qwen3.6, Qwen3.8-27B, MiniMax and GLM-5.3-Flash recipes and wrappers. Older
+  entries below still mention them; recover files from git history if needed.
 
 ### 2026-10-01
 

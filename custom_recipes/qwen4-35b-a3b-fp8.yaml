@@ -1,0 +1,52 @@
+# Recipe: Qwen4-35B-A3B-FP8 (solo) -- official FP8 checkpoint, one DGX Spark
+#
+# Added 2026-12-05 from https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=dgx_spark_gb10 (page updated 2026-12-04).
+# NOT YET RUN on raven/quaker: only --dry-run was checked. Record launch and context-bench results here.
+# Differs from upstream recipes/qwen4-35b-nvfp4.yaml: official Qwen FP8 checkpoint on the official vLLM image,
+# no mods (the upstream one is a community NVFP4 checkpoint on vllm-node + mods/qwen4).
+# Sizes: ~60.2 GB download; per the page 39.7 GB GPU-resident weights + 20.5 GB host memory (N-gram table).
+# NVFP4 K/V cache is not supported on SM121, so the K/V cache is FP8.
+# --disable-flashinfer-autotune speeds up startup; removing it gives the best prefill speed.
+# --max-model-len auto lowers the 1,048,576 window to what the KV cache can hold (see the startup log).
+# The first start after a download can exceed the 600 s engine ready timeout, hence VLLM_ENGINE_READY_TIMEOUT_S.
+
+recipe_version: "1"
+name: Qwen4-35B-A3B-FP8 (Solo)
+description: vLLM serving Qwen/Qwen4-35B-A3B-FP8 on one DGX Spark with MTP-3
+
+model: Qwen/Qwen4-35B-A3B-FP8
+container: vllm/vllm-openai:qwen4
+pull_image: true
+
+solo_only: true
+
+mods: []
+
+defaults:
+  port: 8000
+  host: 0.0.0.0
+  tensor_parallel: 1
+  max_model_len: "auto"
+  num_speculative_tokens: 3
+  gpu_memory_utilization: 0.75
+
+env:
+  VLLM_USE_RUST_FRONTEND: "1"
+  VLLM_ENGINE_READY_TIMEOUT_S: "1800"
+
+command: |
+  vllm serve Qwen/Qwen4-35B-A3B-FP8 \
+    --host {host} \
+    --port {port} \
+    --trust-remote-code \
+    --enable-prefix-caching \
+    --tensor-parallel-size {tensor_parallel} \
+    --max-model-len {max_model_len} \
+    --disable-flashinfer-autotune \
+    --attention-config.indexer_kv_dtype fp8 \
+    --kv-cache-dtype fp8 \
+    --gpu-memory-utilization {gpu_memory_utilization} \
+    --enable-auto-tool-choice \
+    --tool-call-parser qwen4 \
+    --reasoning-parser qwen4 \
+    --speculative-config '{{"method":"mtp","num_speculative_tokens":{num_speculative_tokens},"index_share_for_mtp_iteration":true}}'

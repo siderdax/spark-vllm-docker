@@ -9,7 +9,8 @@
 # context-bench 490K target (actual 482K tokens) at depth 0.1/0.5/0.9 all PASS (full prefill ~244s). Free RAM after load/under
 # 482K load: raven ~4 GB, quaker ~7 GB, swap 0. 500,000 exactly was NOT filled (482K is the largest verified prompt); concurrent
 # large requests and long-uptime stability are untested. Keep other big jobs off the nodes. If load ever swaps/hangs, fall back to
-# glm5.3-flash-fp4-local-util80.yaml (util 0.80, 393K, KV ~0.68-0.84M) or the -baseline (no A16).
+# the util 0.80 / 393K variant (KV ~0.68-0.84M), removed from the tree; recover it with
+# `git show 038d485:custom_recipes/glm5.3-flash-fp4-local-util80.yaml`.
 # GLM ignores the thinking-off request, so context-bench answers contain reasoning text (the number is still in it).
 
 recipe_version: "1"
