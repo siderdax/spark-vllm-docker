@@ -30,7 +30,7 @@ GLM). To compensate, GLM runs at util 0.85 with `max_model_len` 500,000 (KV 1.43
 For the tp2 Flash-Next wrapper, old clients that still ask for `nvidia/Qwen3.8-Flash-Next-NVFP4` need
 `./run-qwen3.8-flash-next-fp4-local-cluster.sh -- --served-model-name nvidia/Qwen3.8-Flash-Next-FP4-Local nvidia/Qwen3.8-Flash-Next-NVFP4`.
 
-`reserved_runs/` keeps wrappers for models whose cache is not on the nodes: `run-dsv4f-0731.sh` (DeepSeek-V4-Flash-0731) and `run-dsv4f.sh` (DeepSeek-V4-Flash). They `cd` into their own directory, so move one back to the repo root before running it. `run-minimax-m2.7.sh` is also there, but its recipe has been removed.
+`reserved_runs/` keeps wrappers for models whose cache is not on the nodes: `run-dsv4f-0731.sh` (DeepSeek-V4-Flash-0731) and `run-dsv4f.sh` (DeepSeek-V4-Flash). They `cd` into their own directory, so move one back to the repo root before running it.
 
 ```bash
 ./run-qwen3.8-flash-next-fp4-local-solo.sh     # Qwen3.8-Flash-Next-FP4-Local + MTP-4, one node
