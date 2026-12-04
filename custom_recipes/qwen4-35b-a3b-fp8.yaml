@@ -1,7 +1,12 @@
 # Recipe: Qwen4-35B-A3B-FP8 (solo) -- official FP8 checkpoint, one DGX Spark
 #
 # Added 2026-12-05 from https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=dgx_spark_gb10 (page updated 2026-12-04).
-# NOT YET RUN on raven/quaker: only --dry-run was checked. Record launch and context-bench results here.
+# VERIFIED 2026-12-05 on raven (ONE boot; vllm/vllm-openai:qwen4 image b20a53a612d5, vLLM 0.1.dev26393+gf247de72b):
+# ready ~3.5 min after launch with the model already downloaded; weights + non-torch 76.16 GiB, KV cache 865,919 tokens,
+# --max-model-len auto -> 863,872. context-bench 12/12 PASS (actual 7.9K / 98K / 392K / 833K prompt tokens at depth
+# 0.1/0.5/0.9; 833K took 276-290 s, about 3K tokens/s including the short answer). Simple chat, tool call and image
+# input requests answered correctly. Host after the test: 23 GiB available, 2.1 GiB swap in use.
+# Not measured: decode throughput (llama-benchy), concurrency, long uptime, output quality.
 # Differs from upstream recipes/qwen4-35b-nvfp4.yaml: official Qwen FP8 checkpoint on the official vLLM image,
 # no mods (the upstream one is a community NVFP4 checkpoint on vllm-node + mods/qwen4).
 # Sizes: ~60.2 GB download; per the page 39.7 GB GPU-resident weights + 20.5 GB host memory (N-gram table).

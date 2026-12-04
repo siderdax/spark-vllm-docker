@@ -21,7 +21,7 @@ These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). On
 | Qwen3.8-Flash-Next-FP4-Local + MTP-4 (tp2) | `custom_recipes/qwen3.8-flash-next-fp4-local-cluster.yaml` | `run-qwen3.8-flash-next-fp4-local-cluster.sh` |
 | GLM-5.3-Flash-FP4-Local + MTP-5 (tp2) | `custom_recipes/glm5.3-flash-fp4-local.yaml` | `run-glm5.3-flash-fp4-local.sh` |
 | DeepSeek-V4-Flash-Vision-Exp | `custom_recipes/deepseek-v4-flash-vision-exp.yaml` | `run-dsv4f-vision-exp.sh` |
-| Qwen4-35B-A3B-FP8 + MTP-3 (solo, not yet run) | `custom_recipes/qwen4-35b-a3b-fp8.yaml` | `run-qwen4-35b-a3b-fp8-solo.sh` |
+| Qwen4-35B-A3B-FP8 + MTP-3 (solo) | `custom_recipes/qwen4-35b-a3b-fp8.yaml` | `run-qwen4-35b-a3b-fp8-solo.sh` |
 
 The FP4-Local checkpoints use a scale-factor format upstream vLLM cannot read yet, so they run on the community
 `eugr/spark-vllm-b12x:latest` image (2026-10-26 build or newer). The recipes use upstream's A16 MoE settings (`VLLM_B12X_MOE_FP4_FORCE_A16`, `B12X_W4A16_A4_PREFILL`): a
@@ -58,7 +58,10 @@ For the full project history before this fork diverged, see the [original reposi
 - Merged upstream main (only README conflicted, fork README kept). It brings upstream's
   `recipes/qwen4-35b-nvfp4.yaml` with `mods/qwen4`; that mod does not apply to the 2026-10-12 `vllm-node`.
 - Added `custom_recipes/qwen4-35b-a3b-fp8.yaml` and `run-qwen4-35b-a3b-fp8-solo.sh` from the
-  [vLLM recipe page](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=dgx_spark_gb10). Not yet run.
+  [vLLM recipe page](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B?hardware=dgx_spark_gb10). Verified on raven:
+  `max_model_len` auto 863,872, context-bench 12/12 up to 833K prompt tokens (one boot, see the recipe header).
+- Refreshed `vllm-node`, `eugr/spark-vllm-b12x:latest` and `vllm/vllm-openai:qwen4` on both nodes and removed the
+  old images. The b12x recipes have not been re-verified on the new image.
 - Removed unused Qwen3.5, Qwen3.6, Qwen3.8-27B, MiniMax and GLM-5.3-Flash recipes and wrappers. Older
   entries below still mention them; recover files from git history if needed.
 
