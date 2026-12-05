@@ -2,8 +2,7 @@
 
 **작성일**: 2026-08-22  
 **환경**: NVIDIA DGX Spark 2-Node Cluster (`raven` + `quaker`, GB10 Direct RoCE Link, TP=2)  
-**서빙 엔진**: vLLM with FlashInfer, FastSafetensors, Ray Distributed Backend  
-**저장 대상**: `fregata:~/Documents/qwen3.8-mtp-optimization-report.md`
+**서빙 엔진**: vLLM with FlashInfer, FastSafetensors, Ray Distributed Backend
 
 ---
 
