@@ -68,7 +68,7 @@
 # RE-VERIFIED 2026-10-01 on the rebuilt `vllm-node` (vLLM 0.30.1rc1.dev502, includes
 # upstream's SWA block-size patch): context-bench 9/9, llama-benchy decode 33.4 / 31.7 t/s
 # (pp2048 / pp16384), prefill 2776 / 3427 t/s; same as on the 09-09 image (32.5 / 33.0).
-# KV cache 1,829,430 tokens (was 2,426,226). Model cache restored from fregata.
+# KV cache 1,829,430 tokens (was 2,426,226).
 
 # 2026-10-03: gpu_memory_utilization 0.85 -> 0.80. Sweep over 0.70-0.85 (eager and CUDA graph,
 # caches dropped before each point, benchmarked from raven and fregata) showed no speed difference:

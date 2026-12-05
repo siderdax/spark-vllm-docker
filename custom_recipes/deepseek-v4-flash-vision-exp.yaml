@@ -38,7 +38,7 @@
 # max_cudagraph_capture_size 48. Draft tokens set to 7 (same as our 0731; upstream uses 6),
 # decided without a 6-vs-7 benchmark. The 9/9 verification below was run with 6.
 #
-# Model cache was copied from fregata (/mnt/HDD2/models), not downloaded. Launch with
+# The model cache is already on both nodes (not downloaded at launch). Launch with
 # ./run-dsv4f-vision-exp.sh --env HF_HUB_OFFLINE=1 --env TRANSFORMERS_OFFLINE=1
 
 recipe_version: "1"

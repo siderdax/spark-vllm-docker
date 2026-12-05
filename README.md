@@ -13,7 +13,7 @@ For build instructions, the mods system, `launch-cluster.sh`/`run-recipe.py` usa
 
 ## Fork-specific recipes and launch scripts
 
-These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: Qwen4 uses the official `vllm/vllm-openai:qwen4`, the others `eugr/spark-vllm-b12x:latest`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on every node it runs on. Backups of the models and images live on fregata: `/mnt/HDD2/models/local_only` (HF cache layout) and `/mnt/HDD2/docker_images`, with a second copy on the external drive (`/mnt/extHDD/vllm`, `/mnt/extHDD/docker_images`; DeepSeek-V4-Flash-Vision-Exp is only on HDD2). The newer HF caches on raven keep the large blobs as symlinks into `hub/blobs/`, so copy them with `rsync -ahL` (see `/mnt/HDD2/comfyui/BACKUP_GUIDE.md` on fregata).
+These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: Qwen4 uses the official `vllm/vllm-openai:qwen4`, the others `eugr/spark-vllm-b12x:latest`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on every node it runs on.
 
 | Model | Recipe(s) | Wrappers |
 |---|---|---|
@@ -64,11 +64,6 @@ For the full project history before this fork diverged, see the [original reposi
   old images. The b12x recipes have not been re-verified on the new image.
 - Removed unused Qwen3.5, Qwen3.6, Qwen3.8-27B, MiniMax and GLM-5.3-Flash recipes and wrappers. Older
   entries below still mention them; recover files from git history if needed.
-- Refreshed the backups on fregata. Images (`vllm-node`, `eugr/spark-vllm-b12x`, `vllm/vllm-openai:qwen4`,
-  `comfyui-dgx`) and the active models (GLM-5.3-Flash-FP4-Local, Qwen3.8-Flash-Next-FP4-Local, Qwen4-35B-A3B-FP8) are on
-  both HDD2 and the external drive, each checked with `zstd -t` or by hashing every HF blob against its file name.
-  Backups of images and models that are no longer on raven were deleted (GLM `sm121-v11-dflash2` and `sm121-v8`,
-  `vllm-openai:qwen38-flash-next`, the DFlash2 drafters), so those cannot be restored from fregata.
 
 ### 2026-10-01
 
@@ -95,7 +90,6 @@ Merged upstream main (38 commits; only README conflicted, fork README kept). Onl
   (`memory-profile: Expected request_memory(snapshot, cache_config) in init_device`); it may
   only fit the b12x image.
 - Upstream's RoCE allreduce env vars exist only in the b12x image, not in `vllm-node`.
-- Models/images are backed up on fregata (`/mnt/HDD2/models`, `/mnt/HDD2/docker_images`). Interim model backups (HF cache layout, hash-verified) are on kestrel `~/Shared/raven-backup/models`: Qwen3.8-27B-NVFP4, Qwen3.8-27B-DFlash2, Qwen3.8-Flash-Next-NVFP4, DeepSeek-V4-Flash-0731.
 
 ### 2026-08-30
 
