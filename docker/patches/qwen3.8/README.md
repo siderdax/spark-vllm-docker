@@ -46,6 +46,24 @@ The vLLM order is:
 15. Support NVIDIA Nemotron Labs Dory2.0 models, including gated delta
     product layers, per-request recurrent loop counts, and prefix caching
     by loop count. [vLLM #69214](https://github.com/vllm-project/vllm/pull/69214)
+16. Pass the shared FC1 activation scale as a scalar when FlashInfer CUTLASS
+    receives pre-quantized NVFP4 tokens. vLLM repeats the same calibrated scale
+    for each expert during weight preparation. A vector selects per-expert
+    scaling in FlashInfer and prevents both Gemma NVFP4 recipes from starting.
+    [FlashInfer #10373](https://github.com/flashinfer-ai/flashinfer/pull/10373)
+17. [Dynamic expert offload](#dynamic-expert-offload) with incremental EPLB,
+    CUDA expert tiers, staging, prefetch and DSpark draft compatibility.
+18. Upstream [#72364](https://github.com/vllm-project/vllm/pull/72364) enables
+    [DSpark and DFlash for Qwen4Exp](#qwen4exp-speculative-decoding) with
+    auxiliary hidden states from the HyperConnection layers.
+19. [#75379](https://github.com/vllm-project/vllm/pull/75379) registers
+    NVIDIA Mistral Large 4's local routed layers with EPLB. It skips the
+    dense prefix and pipeline placeholders and refreshes expert maps when
+    the physical expert count changes.
+20. [#73631](https://github.com/vllm-project/vllm/pull/73631) adds UVA weight
+    offload for Inkling 2 Small on SM100-family GPUs, including DGX Station
+    GB300. Use `--cpu-offload-params experts` with a positive `--cpu-offload-gb`
+    budget. Leave the budget at zero on DGX Spark (SM121).
 
 Disk-offloaded PLE tables from
 [#59958](https://github.com/vllm-project/vllm/pull/59958) are supplied by upstream
@@ -74,7 +92,126 @@ Canonical NVFP4 W4A4 MoE from
 [#5863](https://github.com/flashinfer-ai/flashinfer/pull/5863) is supplied by
 upstream commit `397b9607c83cf201f3c44684c555c3698869b6bd`.
 
+## Dynamic expert offload
+
+Patch 24 carries the full eight changes from `reduced-stack-20261217` by
+Kaloyan Naumov and Drew Botwinick. The original
+[integration](https://github.com/dbotwinick/vllm/tree/e057d5aa1b1f35761386117435a5047c3ae805d0)
+targets vLLM `1bafc737293f1bc52ae1240cf8eb6cc93c986138`. Its combined diff,
+including the optimization that copies only host-backed bytes, is rebased
+after patch 23. The patch header records the source digest and community PRs.
+The [Apache 2.0 license](vllm/24-dynamic-expert-offload.LICENSE) accompanies it.
+
+See the [build and serving flags](../../../README.md#1-building-the-docker-image).
+LFRU uses frequency and recency to move active experts into device slots.
+It requires a single CUDA rank, no redundant experts, incremental rebalancing
+and at least two moves per rank for a swap. Sleep mode is unsupported.
+For DSpark, set `"draft_enable_eplb":false` in `--speculative-config` to
+keep tiering on the target only.
+
+Optional `--cpu-offload-stage-min-tokens auto --cpu-offload-stage-prefetch`
+uses two device buffers per layout to overlap transfers with computation on
+large steps outside CUDA graphs. Budget for those buffers separately.
+The bundle's serving results are for a DGX Station GB300. Its memory settings
+and performance figures do not establish a serving configuration for Spark.
+
 ## Integration and refresh
+
+On vLLM `c5b74da384abfc251e8472605dcab28e061c82f4`, patch 22 inserts
+the Dory2 jobs after the expanded ROCm tests. Patch 24 retains the EP-group
+profiling barrier and the bounded staging rows for offloaded weights.
+Inkling PR #73631 merged main at `ed780bdfef6f5b7694151d7d20591d9344613e47`.
+Its offload changes are identical. The other vendored PR heads are unchanged.
+
+On vLLM `34925c2e8866429a2ab5d4492bf0107d240ca1d7`, patches 03 and 21
+filter sparse-head weights inside the Qwen3.5 MTP loaders and preserve the
+upstream missing-MTP-weight check and its weight-update exemption. Patch 04
+observes either precomputed or model-produced logits before sampling. Inkling
+PR #73631 rebased to `ffcda4ad10b8123b910397171110204a7544374a` with the
+same integrated changes. The remaining vendored heads match their recorded
+revisions, including FlashInfer #5943 on `7a651a1fefde573bf38eaef273a73d1f09815ef4`.
+
+On vLLM `63e71198aabc0bede331cbc32fc7bbba9283d881`, patch 22 preserves
+the Eka entries beside Dory2 in the config registry and supported-model table.
+Patch 28 tracked #73631 at `77e85ff9c03da0babac95811192f84e09b25ea80`.
+Its regression test checks expert-only offload within decoder layers so an
+offloaded embedding can coexist with the selected experts.
+
+On FlashInfer `2a56e6ea1e4745ba2dfe129267356e1cf6c64b79`, patch 02 retains
+the upstream low-latency backend's 16-byte scale alignment requirement alongside
+the SM12x CuTe DSL backend documentation. The other vendored PR heads match
+the recorded revisions, including #60226's follow-up in patch 21.
+
+The series through patch 28 applies to vLLM
+`1962218ab44de15dace87130f2fe6274eec0ed51` and
+`db7c12f0675337de3af720093f2a18c5e1759f35`. Patch 22 inserts Dory2 before
+Dory in both registries so the upstream Eka entry is preserved. Patch 28
+includes the Inkling 2 model change, guide and SM100 regression test from
+PR head `3951a3fa3737139696377661caca2376e1c87a8f`.
+
+The regular series applies to vLLM `db7c12f0675337de3af720093f2a18c5e1759f35`
+and FlashInfer `7bfe2eb0c69a13f344ca6093da7d30a0cf3d8c74`. Patches 07 and 21
+request weight-only NVFP4 with `activation_quant_key=None` for the dynamic
+selection test and the sparse draft head. Patch 22 adds Dory2 to the updated
+supported-model table. Patch 21 carries
+the current #60226 head, `28c245c0f874c31e11b437503e94174446b1b361`,
+on top of the combined sparse-head implementation in patch 03.
+Qwen4Exp PR #72364 merged at PR head `ae6dbc014e2bdac04bd28e776efe294117323c22`.
+The target supplies the PR changes. The local trained-state selection,
+extraction test and documentation still apply on top. The remaining vendored
+PR heads match their recorded revisions.
+
+CUTLASS DSL 4.8.0 provides `cutlass.memory.SmemAllocator` for the upstream
+Qwen4Exp small-M kernel, so the allocator workaround from
+[#73744](https://github.com/vllm-project/vllm/pull/73744) is retired.
+`25-qwen4-aux-hidden-state.patch` retains the trained-state selection,
+extraction support, tests and docs.
+
+The regular FlashInfer series applies to
+`75e3017d5bb042077e4bf4f2503d5fb52df52a1e`.
+
+The complete series through patch 27 applies to vLLM
+`254f5daec0b76f223d4e2af103099841103c4380`. Patch 27 keeps the expert
+offload documentation from patch 24 alongside the Mistral Large 4 notes.
+
+The December 17 regular vLLM series applies to
+`81d0c4e40c4821867615da73379c7624d2ea66b6`. The offload integration keeps
+upstream's `lpt_2d` policy and separate prefill statistics alongside
+`incremental`. Earlier patches follow upstream's `QuantSpec`, draft early
+exit and worker allocation contexts. Patch 17 materializes deferred reads
+before the new loader transforms incoming weights.
+
+The December 13 regular stack applies to vLLM
+`b052dcda175ed3cd9c912dce9ee367c4a54db757` and FlashInfer
+`4dccc37c68803818aa5b4bc2a765532fbe58d5a7`. All vendored PR heads
+match their recorded revisions. Patch 17 follows the upstream Mamba slice
+copy and flushes deferred checkpoint reads before the composed loader
+transforms dense weights or computes the sparse update mask. Patch 22
+registers the Dory2 graph boundary alongside the expanded Zaya operator list.
+
+The December 12 regular stack applies to vLLM
+`5f121cffb49909094ea8bc34ed6523656296afb0` and FlashInfer
+`e6ef468cd7ecd78036bd35bcb720618dfcc12115`. All vendored PR heads still
+match the recorded revisions, including the #60226 update in patch 21.
+Patch 04 retains the array-based adaptive verification call, and FlashInfer
+patch 02 preserves the cuDNN batched MXFP8 input handling.
+Patch 03 keeps DFlash's attention-context import and follows the AMD MTP
+import cleanup. Patches 04, 07 and 10 follow the target configuration changes,
+including the runtime default for FlashInfer autotuning. Patch 22 registers
+the Dory2 graph boundary in the target attention operator list. The cuDNN
+patcher skips both regular sources at these revisions.
+
+The December 9 regular stack targets vLLM
+`f6313a38f91b86a0bfb64e1a3899620fe9570ce5` and FlashInfer
+`f1d6774a7565e5fe4645d80833353ae399ef643a`. The vendored PR heads are
+unchanged. Patch 21 carries the current #60226 revision on top of patch 03.
+Patch 03 preserves the target's shared-head assertion on AMD and NVIDIA.
+Patch 16 retains the GPU worker's peak-tracking imports. Patch 17 skips
+checkpoint reads for the embeddings and output head that Qwen4 MTP shares
+with its target, and exercises lazy loader selection through
+`get_model_loader_cls`. Closed, unmerged #54912, #59021 and #60646 remain
+necessary for QSA ring sizing, independent linear backend selection and CSF
+scale decoding respectively.
 
 The December 4 regular series applied to vLLM
 `2dab11399a5f302f93101fc696284640974564d0` and FlashInfer
@@ -744,6 +881,22 @@ regular FlashInfer and vLLM wheels when introducing or updating this series.
 
 ## Runtime options
 
+### Qwen4Exp speculative decoding
+
+For Qwen4Exp with a `dspark` or `dflash` draft, `aux_hidden_state` must match
+the hidden states used to train the draft. If the draft checkpoint omits
+this setting, pass the matching value with `--hf-overrides`.
+
+- `--hf-overrides '{"aux_hidden_state":"hc_mean"}'` selects the mean of the
+  HyperConnection streams.
+- `--hf-overrides '{"aux_hidden_state":"hc_mix"}'` selects the mixed attention
+  input and uses the final mixer at the last boundary.
+
+Missing or unsupported values raise an error. Auxiliary states cannot cross
+pipeline stages. Native MTP and n-gram decoding need no override.
+
+### Flash Next loading and expert scales
+
 `--load-format b12x` is opt-in for Qwen3.8 Flash Next NVFP4 and its embedded
 MTP draft (the upstream `Qwen4Exp` classes). This backport supports Spark with
 TP=1 or TP=2, without EP, DP, pipeline/context parallelism, EPLB, sleep mode,
@@ -771,6 +924,8 @@ or ubatching. With the option unset, the default loader continues decoding CSF
 scales through #60646. The additional post-load heap trim defaults to enabled;
 set `VLLM_TRIM_HOST_HEAP_AFTER_LOAD=0` to disable that trim. GPU execution of the
 resident-scale path remains unvalidated.
+
+### Draft vocabulary
 
 The series supplies capabilities; recipe choices remain explicit. In particular,
 `--prefix-match-unit 48`, adaptive draft depth, and dynamic kernel backends are
