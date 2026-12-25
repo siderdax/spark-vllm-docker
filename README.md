@@ -13,7 +13,7 @@ For build instructions, the mods system, `launch-cluster.sh`/`run-recipe.py` usa
 
 ## Fork-specific recipes and launch scripts
 
-These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: Qwen4 uses the official `vllm/vllm-openai:qwen4`, the others `eugr/spark-vllm-b12x:latest`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on every node it runs on.
+These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). Only the models below are in active use. Images: Qwen4 uses the official `vllm/vllm-openai:qwen4`, Muse-Glimmer `vllm/vllm-openai:muse-glimmer-15`, the others `eugr/spark-vllm-b12x:latest`. Every wrapper sets `HF_HUB_OFFLINE=1`, so the model must already be in the HF cache on every node it runs on.
 
 | Model | Recipe(s) | Wrappers |
 |---|---|---|
@@ -22,6 +22,8 @@ These recipes and `run-*.sh` wrappers exist only in this fork (not upstream). On
 | GLM-5.3-Flash-FP4-Local + MTP-5 (tp2) | `custom_recipes/glm5.3-flash-fp4-local.yaml` | `run-glm5.3-flash-fp4-local.sh` |
 | DeepSeek-V4-Flash-Vision-Exp | `custom_recipes/deepseek-v4-flash-vision-exp.yaml` | `run-dsv4f-vision-exp.sh` |
 | Qwen4-35B-A3B-FP8 + MTP-3 (solo) | `custom_recipes/qwen4-35b-a3b-fp8.yaml` | `run-qwen4-35b-a3b-fp8-solo.sh` |
+| Muse-Glimmer-1.5-30B-NVFP4 + DFlash-15 (solo, tp1) | `custom_recipes/muse-glimmer-1.5-30b-nvfp4-solo.yaml` | `run-muse-glimmer-1.5-30b-nvfp4-solo.sh` |
+| Muse-Glimmer-1.5-30B-NVFP4 + DFlash-15 (tp2) | `custom_recipes/muse-glimmer-1.5-30b-nvfp4-cluster.yaml` | `run-muse-glimmer-1.5-30b-nvfp4-cluster.sh` |
 
 The FP4-Local checkpoints use a scale-factor format upstream vLLM cannot read yet, so they run on the community
 `eugr/spark-vllm-b12x:latest` image (2026-10-26 build or newer). The recipes use upstream's A16 MoE settings (`VLLM_B12X_MOE_FP4_FORCE_A16`, `B12X_W4A16_A4_PREFILL`): a
@@ -38,6 +40,8 @@ For the tp2 Flash-Next wrapper, old clients that still ask for `nvidia/Qwen3.8-F
 ./run-glm5.3-flash-fp4-local.sh                # GLM-5.3-Flash-FP4-Local + MTP-5, tp2 cluster
 ./run-dsv4f-vision-exp.sh                      # DeepSeek-V4-Flash-Vision-Exp + DSpark
 ./run-qwen4-35b-a3b-fp8-solo.sh                # Qwen4-35B-A3B-FP8 + MTP-3, one node (add --setup the first time)
+./run-muse-glimmer-1.5-30b-nvfp4-solo.sh        # Muse-Glimmer-1.5-30B-NVFP4 + DFlash-15, one node (download the -assistant drafter too)
+./run-muse-glimmer-1.5-30b-nvfp4-cluster.sh     # same, tp2 on raven+quaker (image and both models on both nodes)
 ```
 
 The wrappers only launch the server; they do not verify it. Check a fresh image or recipe with
@@ -50,6 +54,23 @@ Every wrapper forwards extra args straight to `run-recipe.sh`/`run-recipe.py` (`
 ## CHANGELOG (fork-specific)
 
 For the full project history before this fork diverged, see the [original repository's CHANGELOG](https://github.com/eugr/spark-vllm-docker#changelog).
+
+### 2026-12-25
+
+#### Upstream merge, Muse-Glimmer-1.5-30B-NVFP4 (tp1 / tp2)
+
+- Merged upstream main (486b96b, 26 commits; only README conflicted, fork README kept). Changes are build-side
+  (CUTLASS DSL 4.8.0, Qwen3.8 patch series, runner OS packages); `run-recipe.py`/`launch-cluster.sh` and `recipes/`
+  are unchanged. Existing images were not rebuilt, so the other recipes are not re-verified.
+- Added `custom_recipes/muse-glimmer-1.5-30b-nvfp4-{solo,cluster}.yaml` and `run-muse-glimmer-1.5-30b-nvfp4-{solo,cluster}.sh`
+  from the [vLLM recipe page](https://recipes.vllm.ai/meta-models/Muse-Glimmer-1.5-30B?hardware=dgx_spark_gb10&variant=nvfp4&frontend=python).
+  The page has no multi-node config for Spark; the cluster recipe is the tp1 command with `--tensor-parallel-size 2`.
+  Needs the `-assistant` drafter repo downloaded as well (`hf-download.sh -c`), and the image on both nodes.
+- Verified on raven / raven+quaker (one boot each, context 1,048,576): tp1 vs tp2 real-text decode 42.8 vs 59.5 t/s,
+  prefill 3.0K vs 3.9K t/s (pp16384), KV 4.29M vs 9.85M tokens, 948K-token prompt 1605 s vs 931 s, needle tests all pass.
+  Details in the recipe headers. `context-bench.py` sends `thinking: false`, which this model ignores (it only has
+  `reasoning_effort`), so every case errors with `content: null`; the numbers above came from a scratch copy that
+  sends `reasoning_effort: low` and `max_tokens: 4000`.
 
 ### 2026-12-05
 

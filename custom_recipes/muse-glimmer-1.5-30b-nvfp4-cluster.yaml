@@ -1,0 +1,53 @@
+# Recipe: Muse-Glimmer-1.5-30B-NVFP4 (cluster, TP2) -- dense 29.6B VLM + DFlash drafter, dual DGX Spark (raven+quaker)
+#
+# Added 2026-12-25 from https://recipes.vllm.ai/meta-models/Muse-Glimmer-1.5-30B?hardware=dgx_spark_gb10&variant=nvfp4&frontend=python
+# Needs vLLM >= 0.36.0 (not released; nightly) -> official image vllm/vllm-openai:muse-glimmer-15 (arm64 ~11 GB).
+# Models (public): meta-models/Muse-Glimmer-1.5-30B-NVFP4 (17.4 GB) + drafter meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant (1.9 GB).
+# The recipe `model:` downloads only the main checkpoint; the drafter must be downloaded too:
+#   ./hf-download.sh meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant
+# The INT4 checkpoint cannot be loaded. For long videos optionally add --env VLLM_MAX_MEDIA_REQUEST_DECODE_BYTES=0.
+# Self-derived: the recipes page offers no multi-node config for DGX Spark; this is the TP1 command with --tensor-parallel-size 2.
+# Image and BOTH models must exist on both nodes.
+# VERIFIED 2026-12-25 on raven+quaker (one boot, image de6504e878a6 on both): ready ~3.5 min; weights 9.66 GiB per GPU,
+# KV cache 9,849,098 tokens (8 padding layers warning), --max-model-len auto -> 1,048,576 (9.39x concurrency).
+# vs tp1: real-text decode mean 59.5 vs 42.8 t/s (+39%), prefill 3927 vs 3002 t/s at pp16384 (+31%), 948K needle 931 s vs 1605 s.
+# Needle test (reasoning_effort low): 8K/100K x depth 0.1/0.5/0.9, 380K and 948K tokens x depth 0.5 all found.
+# Not measured: concurrency above 4, long uptime, output quality.
+
+recipe_version: "1"
+name: Muse-Glimmer-1.5-30B-NVFP4 (Cluster)
+description: vLLM serving meta-models/Muse-Glimmer-1.5-30B-NVFP4 on dual DGX Spark (raven+quaker) with DFlash-15
+
+model: meta-models/Muse-Glimmer-1.5-30B-NVFP4
+container: vllm/vllm-openai:muse-glimmer-15
+pull_image: true
+
+cluster_only: true
+
+mods: []
+
+defaults:
+  port: 8000
+  host: 0.0.0.0
+  tensor_parallel: 2
+  max_model_len: "auto"
+  max_num_seqs: 64
+  num_speculative_tokens: 15
+  gpu_memory_utilization: 0.7
+
+env:
+  VLLM_ENGINE_READY_TIMEOUT_S: "1800"
+
+command: |
+  vllm serve meta-models/Muse-Glimmer-1.5-30B-NVFP4 \
+    --host {host} \
+    --port {port} \
+    --generation-config auto \
+    --max-model-len {max_model_len} \
+    --tensor-parallel-size {tensor_parallel} \
+    --gpu-memory-utilization {gpu_memory_utilization} \
+    --enable-auto-tool-choice \
+    --tool-call-parser muse_glimmer \
+    --reasoning-parser muse_glimmer \
+    --max-num-seqs {max_num_seqs} \
+    --speculative-config '{{"method":"dflash","model":"meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant","num_speculative_tokens":{num_speculative_tokens}}}'
